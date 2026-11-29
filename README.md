@@ -113,7 +113,7 @@ These are the rules you will use throughout the examples. The detailed sections 
 | Null fallback | `nickname? else "Guest"` | Evaluate the fallback only for null |
 | Optional access | `customer?.getName()` | Skip the call if the receiver is null; the overall result is nullable |
 | Non-null list and elements | `List<String> names` | Neither the list nor its elements may be null |
-| Nullable list and elements | `List<String> names??` | Both the list and its elements may be null |
+| Nullable list and elements | `List?<String?> names` | Both the list and its elements may be null |
 | Nullable method result | `String nickname()?` → `customer.nickname()?` | Mark the declaration and the result at the call site |
 | Binding that cannot be reassigned | `final count = 1` | Does not make a referenced object deeply immutable |
 | Reassignable binding | `var count = 1` | Allows reassignment |
@@ -165,46 +165,52 @@ for all four combinations:
 | --- | --- | --- |
 | `List<String> names` | No | No |
 | `List<String?> names` | No | Yes |
-| `List<String> names!?` | No | Yes |
-| `List<String> names?` | Yes | No |
-| `List<String> names??` | Yes | Yes |
+| `List?<String> names` | Yes | No |
+| `List?<String?> names` | Yes | Yes |
 | `String[] names` | No | No |
 | `String?[] names` | No | Yes |
-| `String[] names!?` | No | Yes |
-| `String[] names?` | Yes | No |
-| `String[] names??` | Yes | Yes |
+| `String[]? names` | Yes | No |
+| `String?[]? names` | Yes | Yes |
 
-`List<String> names??` is shorthand for `List<String?> names?`;
-`String[] names??` is shorthand for `String?[] names?`.
+The same placement applies to maps. The key and value type arguments have
+independent nullability; all four examples below use non-null `String` keys.
 
-Use `!?` to declare a non-null list or reference array with nullable elements.
-Unlike `List<String?> names`, this spelling requires `!?` on every reference to
-the binding, including fields and parameters. The dot after `!?` is ordinary
-member access; it does not skip a call. Methods can declare the same contract
-after their parameter list. Direct calls retain the marker; optional chaining
-with `?.` on the result supplies the use marker instead:
+| Declaration | Map may be null | Values may be null |
+| --- | --- | --- |
+| `Map?<String, String?> values` | Yes | Yes |
+| `Map<String, String?> values` | No | Yes |
+| `Map?<String, String> values` | Yes | No |
+| `Map<String, String> values` | No | No |
+
+Use `values?` or `values?.get("key")` to reference a nullable map. A map lookup
+can return null for an absent key even when its value type is non-null.
+
+Place the element's `?` inside the type arguments and the collection's `?`
+before the opening `<`. Non-null is the default for both. For example:
 
 ```accent
 class NamesExample {
-    List<String> getNames()!? {
-        List<String> names!? = new java.util.ArrayList<>()
-        names!?.add("Alice")
-        names!?.add(null)
-        return names!?
+    List<String?> getNames() {
+        List<String?> names = new java.util.ArrayList<>()
+        names.add("Alice")
+        names.add(null)
+        return names
     }
 
     void example() {
-        List<String> names!? = this.getNames()!?
-        String first? = names!?.get(0)?
+        List<String?> names = this.getNames()
+        String first? = names.get(0)?
+        List?<String?> optional = null
+        optional?.add(null)
     }
 }
 ```
 
-`!?` does not allow the collection itself to be null. The final `?` on
-`get(0)?` still marks the nullable element result. Bare `!` and `!!` remain
-unsupported.
+The final `?` on `get(0)?` marks the nullable element result. Nullable
+collection references still use `?`, as in `optional?` or `optional?.add(null)`.
+Bare `!` and `!!` remain unsupported.
 
-When `directory?` is nullable and `getNames()!?` returns a non-null list with
+When `directory?` is nullable and `getNames()` returns a non-null list with
 nullable elements, use ordinary optional chaining without stacking markers:
 
 ```accent
@@ -231,7 +237,7 @@ class Names {
         mixed.add(null)
         String missing? = mixed.get(0)?
 
-        java.util.List<String> optional?? = null
+        java.util.List?<String?> optional = null
         optional?.add(null)
         String skipped? = optional?.get(0)?
 
@@ -324,8 +330,8 @@ final city = customer.address()?.city() else "Unknown"
 The `else` operator evaluates its right-hand expression only when the left-hand
 value is `null`. Empty strings, empty collections, zero, and `false` keep their
 original values. Write `user? else fallback` when using a nullable binding.
-The old coalescing spelling `??` is reserved for nullable collection and element
-markers, such as `List<User> users??` and `User[] users??`.
+The old combined collection suffixes `!?`, `??`, and `?!` are syntax errors.
+Declare nullability on the type instead: `List?<User?> users` or `User?[]? users`.
 
 The old `?:` operator is a syntax error. In `condition then yes else no`, the first unparenthesized `else` ends the `then` branch. Parenthesize a null fallback inside that branch: `active then (nickname? else "Guest") else "Inactive"`. Outside a conditional branch, `value? else fallback` is null coalescing; chained fallbacks associate to the right.
 

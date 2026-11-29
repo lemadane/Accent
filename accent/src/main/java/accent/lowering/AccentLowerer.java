@@ -359,7 +359,9 @@ public final class AccentLowerer implements ImportResolver {
         } else if (stmt instanceof EmitStmt es) {
             result = new EmitStmt(lowerExpression(es.expression()));
         } else if (stmt instanceof ExprStmt es) {
-            if (es.expression() instanceof MethodCallExpr call && call.isOptional()) {
+            Expression statementExpression = es.expression();
+            while (statementExpression instanceof NullableExpr nullable) statementExpression = nullable.expression();
+            if (statementExpression instanceof MethodCallExpr call && call.isOptional()) {
                 result = lowerOptionalCallStatement(call);
             } else {
                 result = new ExprStmt(lowerExpression(es.expression()));

@@ -1524,6 +1524,16 @@ public final class SemanticAnalyzer implements ImportResolver {
                     }
                     ResolvedType declaredResult = symbolTable.resolveCallReturnType(mInfo, rec, mc.typeArguments().stream()
                             .map(t -> symbolTable.resolveTypeNode(t, this)).toList(), argTypes);
+                    if (rec.arrayDimensions() == 0 && rec.info().fullName().equals("java.util.Map")
+                            && rec.typeArguments().size() == 2 && !mInfo.modifiers().contains("static")
+                            && Set.of("put", "putIfAbsent", "replace").contains(mc.methodName())
+                            && argTypes.size() >= 2) {
+                        if (!symbolTable.isInvocationCompatible(argTypes.getFirst(), rec.typeArguments().getFirst()))
+                            error(mc.token(), "Map key must match the declared key type and nullability.");
+                        // The last argument is the stored value, including replace(key, old, new).
+                        if (!symbolTable.isInvocationCompatible(argTypes.getLast(), rec.typeArguments().getLast()))
+                            error(mc.token(), "Map value must match the declared value type and nullability.");
+                    }
                     if (isList(rec) && !mInfo.modifiers().contains("static")) {
                         ResolvedType element = rec.elementType(symbolTable);
                         String method = mc.methodName();

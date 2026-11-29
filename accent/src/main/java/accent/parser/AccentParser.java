@@ -656,9 +656,7 @@ public final class AccentParser {
             }
             consume(TokenType.RIGHT_PAREN, "Expected ')' after method parameters.");
 
-            if (!isJava && check(TokenType.BANG_QUESTION)) {
-                type = parseBindingSuffix(type);
-            }
+            if (!isJava) rejectCombinedNullabilityMarker();
             if (!isJava && match(TokenType.QUESTION)) {
                 Token nullableReturnMarker = previous();
                 if (type instanceof PrimitiveTypeNode) throw error(nullableReturnMarker, "Primitive and void returns cannot be nullable.");
@@ -828,23 +826,24 @@ public final class AccentParser {
         return next == TokenType.ASSIGN || next == TokenType.SEMICOLON;
     }
 
-    /** A binding's outer nullability is written on its name, never its type. */
+    /** Single nullable binding suffixes remain supported; collection contracts belong on types. */
     private TypeNode parseBindingSuffix(TypeNode type) {
         if (isJava) return type;
-        if (match(TokenType.BANG_QUESTION)) {
-            try { return type.withCollectionMarker(); }
-            catch (IllegalArgumentException ex) { throw error(previous(), ex.getMessage()); }
-        }
-        if (match(TokenType.DOUBLE_QUESTION)) {
-            try { return type.withNullableElements(); }
-            catch (IllegalArgumentException ex) { throw error(previous(), ex.getMessage()); }
-        }
+        rejectCombinedNullabilityMarker();
         if (match(TokenType.QUESTION)) {
             if (type instanceof PrimitiveTypeNode) throw error(previous(), "Primitive bindings cannot be nullable; use a boxed type.");
             return type.withNonNull(false);
         }
         if (check(TokenType.BANG)) throw error(peek(), "Non-null is the default; remove '!' and '!!'. Use '?' for nullable bindings.");
         return type;
+    }
+
+    private void rejectCombinedNullabilityMarker() {
+        if (check(TokenType.BANG_QUESTION) || check(TokenType.DOUBLE_QUESTION)
+                || check(TokenType.QUESTION) && lookAhead(1).type() == TokenType.BANG) {
+            throw error(peek(), "Collection nullability belongs on the type: use List<T?>, List?<T?>, or List?<T>. "
+                    + "Use a single '?' when referencing a nullable collection.");
+        }
     }
 
     private List<TypeNode> parseThrows() {
@@ -890,12 +889,15 @@ public final class AccentParser {
     private TypeNode parseNamedType(String name, Optional<TypeNode> owner) {
         List<TypeNode> args = new ArrayList<>();
         boolean diamond = false;
+        boolean nonNull = !isJava && !match(TokenType.QUESTION);
         if (match(TokenType.LESS)) {
             diamond = check(TokenType.GREATER);
             if (!diamond) do { args.add(parseTypeArgument()); } while (match(TokenType.COMMA));
             consume(TokenType.GREATER, "Expected '>' after type arguments.");
+            if (!isJava && check(TokenType.QUESTION)) {
+                throw error(peek(), "Place the nullable type marker before type arguments: List?<T> or List?<T?>.");
+            }
         }
-        boolean nonNull = !isJava && !match(TokenType.QUESTION);
         if (Set.of("int", "long", "double", "float", "boolean", "char", "byte", "short").contains(name)) {
             if (!nonNull && !isJava) throw error(previous(), "Primitive types cannot be nullable; use a boxed type.");
             if (!args.isEmpty() || diamond) throw error(previous(), "Primitive types cannot have type arguments.");
@@ -1312,18 +1314,7 @@ public final class AccentParser {
 
         while (true) {
             if (stopAtElse && check(TokenType.ELSE)) break;
-            if (!isJava && check(TokenType.BANG_QUESTION)) {
-                Token marker = advance();
-                if (!(left instanceof IdentifierExpr || left instanceof MemberAccessExpr || left instanceof MethodCallExpr))
-                    throw error(marker, "'!?' must mark a binding reference or method result.");
-                left = new NullableExpr(left, marker, true, true);
-                continue;
-            }
-            if (check(TokenType.DOUBLE_QUESTION)) {
-                Token marker = advance();
-                left = new NullableExpr(left, marker, true);
-                continue;
-            }
+            if (!isJava) rejectCombinedNullabilityMarker();
             if (isNullablePostfix()) {
                 Token marker = advance();
                 left = new NullableExpr(left, marker);

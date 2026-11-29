@@ -89,6 +89,7 @@ public interface Ast {
         @Override public TypeNode withNonNull(boolean nonNull) { return new BaseTypeNode(name, typeArguments, nonNull, requiresCollectionMarker, owner, diamond); }
         @Override public String toString() {
             StringBuilder sb = new StringBuilder(owner.map(t -> t.toString() + ".").orElse("") + name);
+            if (!isNonNull) sb.append("?");
             if (diamond || !typeArguments.isEmpty()) {
                 sb.append("<");
                 for (int i = 0; i < typeArguments.size(); i++) {
@@ -97,7 +98,6 @@ public interface Ast {
                 }
                 sb.append(">");
             }
-            if (!isNonNull) sb.append("?");
             return sb.toString();
         }
     }
