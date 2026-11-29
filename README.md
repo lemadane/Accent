@@ -182,6 +182,16 @@ independent nullability; all four examples below use non-null `String` keys.
 | `Map?<String, String> values` | Yes | No |
 | `Map<String, String> values` | No | No |
 
+Keys can also be nullable: use `Map<String?, String>` to allow a null key,
+`Map<String?, String?>` to allow both null keys and null values, or
+`Map?<String?, String?>` to also allow the map itself to be null.
+
+```accent
+Map<String?, String> values = new HashMap<>()
+values.put(null, "default")?
+String value = values.get(null)? else "missing"
+```
+
 Use `values?` or `values?.get("key")` to reference a nullable map. A map lookup
 can return null for an absent key even when its value type is non-null.
 

@@ -26,11 +26,14 @@ class CollectionTypeNullabilityTest {
         }
     }
 
-    @Test void enforcesEachMapAndValueContract() {
+    @Test void enforcesEachMapKeyAndValueContract() {
         for (String type : List.of("Map?<String, String?>", "Map<String, String?>",
-                "Map?<String, String>", "Map<String, String>")) {
+                "Map?<String, String>", "Map<String, String>",
+                "Map?<String?, String?>", "Map<String?, String?>",
+                "Map?<String?, String>", "Map<String?, String>")) {
             boolean nullableMap = type.startsWith("Map?");
-            boolean nullableValue = type.contains("String?");
+            boolean nullableKey = type.contains("<String?");
+            boolean nullableValue = type.contains(", String?");
             var nullAssignment = check("class Sample { void run() { " + type + " values = null } }");
             assertEquals(nullableMap, nullAssignment.successful(), () -> type + ": " + nullAssignment.diagnostics());
             String receiver = "values" + (nullableMap ? "?" : "");
@@ -40,9 +43,16 @@ class CollectionTypeNullabilityTest {
                 assertEquals(nullableValue, nullValue.successful(), () -> type + ": " + nullValue.diagnostics());
                 var nullKey = check("class Sample { void run(" + type + " values) { "
                         + receiver + "." + method + "(null, \"value\")? } }");
-                assertFalse(nullKey.successful(), () -> type + ": " + nullKey.diagnostics());
+                assertEquals(nullableKey, nullKey.successful(), () -> type + ": " + nullKey.diagnostics());
             }
         }
+    }
+
+    @Test void nullableKeysStillRequireTheDeclaredKeyType() {
+        var result = check("class Sample { void run(Map<String?, String> values) { values.put(42, \"value\")? } }");
+        assertFalse(result.successful());
+        assertTrue(result.diagnostics().stream().anyMatch(d -> d.message().contains(
+                "Map key must match the declared key type and nullability.")), () -> result.diagnostics().toString());
     }
 
     @Test void rejectsNullableMarkersAfterTypeArguments() {
@@ -92,6 +102,18 @@ class CollectionTypeNullabilityTest {
                     List?<String?> getOptional() { return this.optional? }
                     static String first(List<String?> names)? { return names.get(0)? }
                     static String run() {
+                        Map<String?, String> nullableKeys = new java.util.HashMap<>()
+                        nullableKeys.put(null, "first")?
+                        nullableKeys.putIfAbsent(null, "ignored")?
+                        if (nullableKeys.get(null)? != "first") { throw new IllegalStateException() }
+                        nullableKeys.replace(null, "second")?
+                        if (not nullableKeys.replace(null, "second", "third")) { throw new IllegalStateException() }
+                        if (not nullableKeys.containsKey(null)) { throw new IllegalStateException() }
+                        if (nullableKeys.remove(null)? != "third") { throw new IllegalStateException() }
+                        if (nullableKeys.containsKey(null)) { throw new IllegalStateException() }
+                        Map<String?, String?> nullableKeysAndValues = new java.util.HashMap<>()
+                        nullableKeysAndValues.put(null, null)?
+                        if (not nullableKeysAndValues.containsKey(null)) { throw new IllegalStateException() }
                         Map<String, String?> values = new java.util.HashMap<>()
                         values.put("missing", null)?
                         values.put("name", "Alice")?
